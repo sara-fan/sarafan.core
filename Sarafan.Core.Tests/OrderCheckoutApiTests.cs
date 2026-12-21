@@ -26,7 +26,7 @@ public sealed partial class OrderProductApiTests
         PassportNumber = "123456",
         PassportIssueDate = new(2010, 2, 3),
         PassportIssuedBy = "МВД",
-        Inn = "123456789012"
+        Inn = "000000000184"
     };
 
     private async Task<OrderDto> ReadyForCheckout(decimal? customsAmount = null)
@@ -86,7 +86,7 @@ public sealed partial class OrderProductApiTests
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var persisted = await database.Customers.AsNoTracking().SingleAsync(row => row.Id == customer.Id);
             Assert.That(persisted.FirstName, Is.EqualTo("Пётр"));
-            Assert.That(persisted.Inn, Is.EqualTo("123456789012"));
+            Assert.That(persisted.Inn, Is.EqualTo("000000000184"));
         }
         using var oldProfileUpdate = await _customer.PutAsJsonAsync("/api/v1/customers/me", new CustomerProfileUpdateRequest { FirstName = "Новый", LastName = "Петров" });
         oldProfileUpdate.EnsureSuccessStatusCode();
@@ -98,6 +98,49 @@ public sealed partial class OrderProductApiTests
         await Problem(stale, HttpStatusCode.Conflict, "order_update_conflict");
     }
     [Test]
+    public async Task CheckoutValidatesPrefilledInnBeforeWritingAndAllowsCorrectedRetry()
+    {
+        var order = await ReadyForCheckout();
+        var path = "/api/v1/orders/" + order.OrderNumber + "/checkout";
+        await using var scope = IntegrationTestEnvironment.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var customer = await db.Customers.SingleAsync(row => row.Id == _session.Customer.Id);
+        customer.Inn = "000000000185";
+        await db.SaveChangesAsync();
+        var before = CustomerProfileDto.From(customer);
+        var request = new OrderCheckoutRequest
+        {
+            ExpectedUpdatedAt = order.UpdatedAt,
+            Delivery = "courier",
+            ExpectedDeliveryAddress = new(null, null, null),
+            DeliveryAddress = new("123456", "Москва", "Адрес"),
+            Profile = CheckoutProfile()
+        };
+        request.Profile.Inn = customer.Inn;
+        using var rejected = await _customer.PostAsJsonAsync(path, request);
+        Assert.That(await rejected.Content.ReadAsStringAsync(), Does.Not.Contain(customer.Inn));
+        var error = await Problem(rejected, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.That(error.Errors!["profile.inn"], Is.EqualTo(new[] { "Проверьте ИНН." }));
+        await db.Entry(customer).ReloadAsync();
+        Assert.That(CustomerProfileDto.From(customer), Is.EqualTo(before));
+        Assert.That((await db.Orders.SingleAsync()).CheckoutData, Is.Null);
+        Assert.That(await db.Set<OrderHistoryEvent>().AnyAsync(row => row.Kind == OrderHistoryKind.CheckoutSaved), Is.False);
+
+        request.Profile.Inn = " 000000000184";
+        using var padded = await _customer.PostAsJsonAsync(path, request);
+        var formatError = await Problem(padded, HttpStatusCode.BadRequest, "validation_failed");
+        Assert.That(formatError.Errors!["profile.inn"], Is.EqualTo(new[] { "ИНН физического лица должен содержать 12 цифр." }));
+
+        request.Profile.Inn = "000000000184";
+        using var saved = await _customer.PostAsJsonAsync(path, request);
+        saved.EnsureSuccessStatusCode();
+        var result = (await saved.Content.ReadFromJsonAsync<OrderDto>())!;
+        Assert.That(result.Checkout!.Profile.Inn, Is.EqualTo(request.Profile.Inn));
+        await db.Entry(customer).ReloadAsync();
+        Assert.That(customer.Inn, Is.EqualTo(request.Profile.Inn));
+    }
+
+    [Test]
     public async Task CheckoutReturnsStructuredValidationWithoutProfileOrOrderWrites()
     {
         var order = await ReadyForCheckout();
@@ -107,6 +150,7 @@ public sealed partial class OrderProductApiTests
         var error = (await response.Content.ReadFromJsonAsync<SarafanProblemDetails>())!;
         Assert.That(error.Code, Is.EqualTo("validation_failed"));
         Assert.That(error.Errors, Does.ContainKey("profile.firstName"));
+        Assert.That(error.Errors!["profile.inn"], Is.EqualTo(new[] { "Укажите ИНН." }));
         Assert.That(error.Errors, Does.ContainKey("delivery"));
         Assert.That((await _customer.GetFromJsonAsync<OrderDto>("/api/v1/orders/" + order.OrderNumber))!.Checkout, Is.Null);
         using var unknown = await _customer.PostAsJsonAsync("/api/v1/orders/00000000-1/checkout", new OrderCheckoutRequest { Profile = new() });
@@ -135,7 +179,7 @@ public sealed partial class OrderProductApiTests
     [Test]
     public async Task DeliveryAddressRequiresCurrentConsentAndPreservesUnrelatedProfileData()
     {
-        var before = new CustomerProfileUpdateRequest { FirstName = "Иван", LastName = "Иванов", Email = "test@example.com", PassportNumber = "123456", Inn = "123456789012" };
+        var before = new CustomerProfileUpdateRequest { FirstName = "Иван", LastName = "Иванов", Email = "test@example.com", PassportNumber = "123456", Inn = "000000000184" };
         using var profileResponse = await _customer.PutAsJsonAsync("/api/v1/customers/me", before);
         profileResponse.EnsureSuccessStatusCode();
         var original = (await profileResponse.Content.ReadFromJsonAsync<CustomerDto>())!;

@@ -88,9 +88,6 @@ public class CustomerProfileUpdateRequest
     [StringLength(500, ErrorMessage = "Длина поля не должна превышать {1} символов.")]
     public string? PassportIssuedBy { get; set; }
 
-    [RegularExpression(
-        "^(?:[0-9]{10}|[0-9]{12})?$",
-        ErrorMessage = "ИНН должен содержать 10 или 12 цифр.")]
     public string? Inn { get; set; }
 
     [StringLength(20, ErrorMessage = "Длина поля не должна превышать {1} символов.")]

@@ -79,6 +79,12 @@ public sealed class CustomersController(
             await ConsentTransaction.LockCustomer(database, customerId, cancellationToken);
             var customer = await database.Customers.SingleOrDefaultAsync(item => item.Id == customerId, cancellationToken);
             if (customer is null) return CustomerNotFoundProblem();
+            var inn = IndividualInn.NullIfBlank(request.Inn);
+            if (inn is not null && inn != customer.Inn && IndividualInn.ValidationError(inn) is { } error)
+                throw new ServiceException(400, "validation_failed")
+                {
+                    Errors = new Dictionary<string, string[]> { ["inn"] = [error] }
+                };
             PhotoUpload? upload = null;
             if (file is not null)
             {
@@ -89,7 +95,7 @@ public sealed class CustomersController(
             var now = timeProvider.GetUtcNow();
             if (upload is not null) await ApplyPhoto(customerId, upload, now, cancellationToken);
             else if (removePhoto) await RemovePhoto(customerId, cancellationToken);
-            Apply(customer, request);
+            Apply(customer, request, inn);
             customer.State = CustomerProfileState.Evaluate(customer);
             customer.UpdatedAt = now;
             await database.SaveChangesAsync(cancellationToken);
@@ -211,7 +217,7 @@ public sealed class CustomersController(
         photo.UpdatedAt = now;
     }
 
-    private static void Apply(Customer profile, CustomerProfileUpdateRequest request)
+    private static void Apply(Customer profile, CustomerProfileUpdateRequest request, string? inn)
     {
         profile.LastName = Normalize(request.LastName);
         profile.FirstName = Normalize(request.FirstName);
@@ -221,7 +227,7 @@ public sealed class CustomersController(
         profile.PassportNumber = Normalize(request.PassportNumber);
         profile.PassportIssueDate = request.PassportIssueDate;
         profile.PassportIssuedBy = Normalize(request.PassportIssuedBy);
-        profile.Inn = Normalize(request.Inn);
+        profile.Inn = inn;
         profile.PostalCode = Normalize(request.PostalCode);
         profile.City = Normalize(request.City);
         profile.Address = Normalize(request.Address);

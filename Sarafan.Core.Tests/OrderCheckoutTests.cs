@@ -49,9 +49,22 @@ public sealed partial class OrderPricingTests
             PassportNumber = " 123456 ",
             PassportIssueDate = new(2010, 1, 1),
             PassportIssuedBy = " МВД ",
-            Inn = " 123456789012 "
+            Inn = "000000006500"
         }
     };
+    [TestCase("123456789047", null)]
+    [TestCase("000000000184", null)]
+    [TestCase("000000006500", null)]
+    [TestCase("000000000000", "Проверьте ИНН.")]
+    [TestCase("000000000177", "Проверьте ИНН.")]
+    [TestCase("000000000185", "Проверьте ИНН.")]
+    [TestCase("1234567890", "ИНН физического лица должен содержать 12 цифр.")]
+    [TestCase("1234567890470", "ИНН физического лица должен содержать 12 цифр.")]
+    [TestCase("12345678904７", "ИНН физического лица должен содержать 12 цифр.")]
+    [TestCase("12345678904a", "ИНН физического лица должен содержать 12 цифр.")]
+    public void IndividualInnChecksBothDigitsAndAsciiFormat(string inn, string? error)
+        => Assert.That(IndividualInn.ValidationError(inn), Is.EqualTo(error));
+
     [Test]
     public async Task CheckoutAtomicallySavesCustomerDetailsAndOrderDeliveryWithoutChangingQuote()
     {

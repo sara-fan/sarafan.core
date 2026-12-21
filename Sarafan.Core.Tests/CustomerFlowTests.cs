@@ -63,7 +63,7 @@ public sealed partial class CustomerFlowTests
             PassportNumber = "123456",
             PassportIssueDate = new DateOnly(2020, 2, 3),
             PassportIssuedBy = "ОВД",
-            Inn = "123456789012",
+            Inn = "000000000184",
             PostalCode = "101000",
             City = "Москва",
             Address = "ул. Примерная, 1"

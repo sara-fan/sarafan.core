@@ -93,7 +93,7 @@ public sealed partial class OrderService
             PassportNumber = Text(input.PassportNumber),
             PassportIssueDate = input.PassportIssueDate,
             PassportIssuedBy = Text(input.PassportIssuedBy),
-            Inn = Text(input.Inn)
+            Inn = IndividualInn.NullIfBlank(input.Inn)
         };
         var validation = new List<ValidationResult>();
         Validator.TryValidateObject(normalized, new ValidationContext(normalized), validation, true);
@@ -107,6 +107,7 @@ public sealed partial class OrderService
         if (normalized.PassportIssuedBy is null) Invalid("profile.passportIssuedBy", "Укажите, кем выдан паспорт.");
         if (normalized.PassportIssueDate is null) Invalid("profile.passportIssueDate", "Укажите дату выдачи паспорта.");
         if (normalized.Inn is null) Invalid("profile.inn", "Укажите ИНН.");
+        else if (IndividualInn.ValidationError(normalized.Inn) is { } innError) Invalid("profile.inn", innError);
         var today = ConsentCalendar.LocalDate(now);
         if (normalized.PassportIssueDate > today) Invalid("profile.passportIssueDate", "Дата выдачи не может быть в будущем.");
         var option = OrderCheckoutDeliveryOptionDto.PilotOptions.SingleOrDefault(row => row.RouteAlias == request.Delivery);
