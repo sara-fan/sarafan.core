@@ -5,7 +5,7 @@ This guide describes the configuration shipped in this repository. Run commands 
 ## Prerequisites
 
 - Git and Docker with Linux containers and Docker Compose v2 supporting `up --wait` and `--wait-timeout`.
-- For native development, the .NET 10 SDK selected by [global.json](../global.json): version `10.0.303` with `latestFeature` roll-forward. Container builds include their own SDK.
+- For native development, the .NET 11 SDK selected by [global.json](../global.json): version `11.0.100` with `latestFeature` roll-forward. Container builds include their own SDK.
 - PostgreSQL 17, supplied by the Docker commands below.
 - For Back Office source development, a sibling `sarafan.back.office` checkout and Node matching its `package.json` (`^22.23.0 || ^24.15.0`). The Core-only build does not require frontend repositories.
 - For cloud deployment, a Linux host with Bash, the `C.UTF-8` locale, OpenSSL, registry access, durable storage and DNS pointing at the VPS. The deployment account needs Docker access and read access to its env file. Bind-mount permissions must suit the Docker daemon and container users; the deployment account does not need read/write access to container storage.
