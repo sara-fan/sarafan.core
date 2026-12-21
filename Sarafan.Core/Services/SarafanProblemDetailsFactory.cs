@@ -86,8 +86,6 @@ public sealed class SarafanProblemDetailsFactory(
             ["invalid_store_logo_type"] = new(400, "Неподдерживаемый формат изображения магазина", "Загрузите изображение в формате PNG, JPEG или WebP."),
             ["invalid_store_logo_content"] = new(400, "Некорректное содержимое изображения магазина", $"Загрузите корректный статичный PNG, JPEG или WebP: не более {StoreImageContent.MaxDimension} пикселей по стороне и {StoreImageContent.MaxPixels} пикселей всего. Для анимации WebP допустимо до {StoreImageContent.MaxFrames} кадров и {StoreImageContent.MaxAnimationPixels} пикселей холста суммарно; для метаданных PNG — до {StoreImageContent.MaxMetadataBytes} распакованных байт."),
             ["order_quantity_limit_exceeded"] = new(400, "Превышено количество товара", "Такое количество товара может быть признано коммерческой партией и запрещено к ввозу"),
-            ["order_value_limit_exceeded"] = new(400, "Превышена стоимость заказа", OrderLimitService.ExceededMessage),
-            ["order_limit_rates_unavailable"] = new(503, "Курсы временно недоступны", "Не удалось проверить стоимость. Повторите попытку позже."),
             ["order_update_conflict"] = new(409, "Заказ изменился", "Обновите карточку и повторите изменения."),
             ["order_not_cancellable"] = new(409, "Заказ нельзя отменить", "Отменить можно только неоплаченный заказ на проверке, с готовым или истёкшим расчётом."),
             ["invalid_review_reason"] = new(400, "Укажите причину", "Укажите причину отказа, не более 2000 символов."),
@@ -361,7 +359,6 @@ public sealed class SarafanProblemDetailsFactory(
             "store_priority_limit_exceeded" => "status",
             "store_logo_required" => "logo",
             "order_quantity_limit_exceeded" => "quantity",
-            "order_value_limit_exceeded" => "sellerPrice",
             "invalid_review_reason" => "reason",
             "invalid_order_product_name" => "productName",
             "invalid_order_store_name" => "storeName",
@@ -375,15 +372,10 @@ public sealed class SarafanProblemDetailsFactory(
         var detail = definition.Detail;
         var endpoint = context.GetEndpoint() ?? context.Features.Get<IExceptionHandlerFeature>()?.Endpoint;
         var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
-        if (action?.ControllerTypeInfo.AsType() == typeof(Controllers.OrdersController)
+        if (code == "order_quantity_limit_exceeded" && action?.ControllerTypeInfo.AsType() == typeof(Controllers.OrdersController)
             && action.ActionName == nameof(Controllers.OrdersController.Create))
         {
-            detail = code switch
-            {
-                "order_quantity_limit_exceeded" => "Не больше 4 одинаковых товаров в одном заказе",
-                "order_value_limit_exceeded" => OrderLimitService.CreationExceededMessage,
-                _ => detail
-            };
+            detail = "Не больше 4 одинаковых товаров в одном заказе";
         }
         if (errors is null && field is not null)
             errors = new Dictionary<string, string[]> { [field] = [detail] };

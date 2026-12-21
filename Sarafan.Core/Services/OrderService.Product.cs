@@ -21,7 +21,7 @@ public sealed partial class OrderService
             {
                 BackofficeAuthorization.RequireAllowed(roles, BackofficeAction.ManualQuotes);
                 var order = await FindPublicOrder(orderNumber, cancellationToken);
-                var details = StaffDetails(order, roles, await limits.GetPairAsync(cancellationToken));
+                var details = StaffDetails(order, roles);
                 var snapshot = await LatestPricingAsync(order.Id, cancellationToken);
                 var result = await ReviewResultAsync(order.Id, cancellationToken);
                 return details with
@@ -33,8 +33,7 @@ public sealed partial class OrderService
                     CanMarkOrderPaid = CanMarkOrderPaid(order, snapshot, roles),
                     MainPaymentRub = MainPayment(order, snapshot),
                     ReviewReason = result.Reason,
-                    ReviewCompletedAt = result.At,
-                    SavedLimitSourceEffectiveDate = await SavedLimitSourceEffectiveDate(order.Id, cancellationToken)
+                    ReviewCompletedAt = result.At
                 };
             }, cancellationToken);
 
@@ -59,7 +58,6 @@ public sealed partial class OrderService
                     Size = request.Size
                 }, request.Quantity ?? 0, request.Comment);
                 OrderProductRules.ValidateCorrection(product);
-                var pair = OrderLimitService.Validate(product, await limits.GetPairAsync(cancellationToken));
                 var before = CurrentProduct(order);
                 order.CorrectProduct(product.StoreName, product, timeProvider.GetUtcNow());
                 var actor = await database.BackofficeUsers.AsNoTracking().SingleAsync(row => row.Id == actorId, cancellationToken);
@@ -78,9 +76,7 @@ public sealed partial class OrderService
                     ActorId = actorId,
                     OccurredAt = order.UpdatedAt,
                     Before = JsonSerializer.Serialize(before),
-                    After = JsonSerializer.Serialize(product),
-                    UsdRateId = pair?.Usd.Id,
-                    EurRateId = pair?.Eur.Id
+                    After = JsonSerializer.Serialize(product)
                 };
                 database.Set<OrderProductAuditEvent>().Add(productAudit);
                 AddHistory(order, order.UpdatedAt, OrderHistoryKind.ProductChanged,
@@ -97,9 +93,8 @@ public sealed partial class OrderService
                     database.ChangeTracker.Clear();
                     throw new ServiceException(409, "order_update_conflict");
                 }
-                return StaffDetails(order, roles, pair) with
+                return StaffDetails(order, roles) with
                 {
-                    SavedLimitSourceEffectiveDate = pair?.Usd.SourceEffectiveDate,
                     CanMarkCustomsPaid = CanMarkCustomsPaid(order, await LatestPricingAsync(order.Id, cancellationToken), roles)
                 };
             }, cancellationToken);
@@ -118,7 +113,7 @@ public sealed partial class OrderService
 
     private static (string Code, long Sequence) ParsePublicOrderNumber(string number) => PublicOrderNumbers.Parse(number);
 
-    private static BackofficeOrderDetailsDto StaffDetails(Order order, string[] roles, OrderLimitRatePair? pair)
+    private static BackofficeOrderDetailsDto StaffDetails(Order order, string[] roles)
     {
         var profile = order.Customer;
         return new($"{order.Customer.OrderCode}-{order.CustomerOrderNumber}", order.Status,
@@ -126,7 +121,7 @@ public sealed partial class OrderService
             CurrentProduct(order), new(profile?.LastName, profile?.FirstName, profile?.Patronymic,
                 order.Customer.Phone, profile?.Email, profile?.PassportSeries, profile?.PassportNumber,
                 profile?.PassportIssueDate, profile?.PassportIssuedBy, profile?.Inn),
-            OrderLimitService.ToDto(pair), order.Status == OrderStatus.UnderReview
+            order.Status == OrderStatus.UnderReview
                 && BackofficeAuthorization.IsAllowed(roles, BackofficeAction.EditOrderProduct))
         {
             CustomsPaid = order.CustomsPaid,
@@ -156,14 +151,6 @@ public sealed partial class OrderService
             : JsonSerializer.Deserialize<OrderProductDto>(snapshot)
                 ?? throw new InvalidOperationException("The order creation audit snapshot is invalid.");
     }
-
-    private Task<DateOnly?> SavedLimitSourceEffectiveDate(long orderId, CancellationToken cancellationToken)
-        => (from audit in database.Set<OrderProductAuditEvent>().AsNoTracking()
-            where audit.OrderId == orderId && audit.EurRateId != null
-            join rate in database.ExchangeRateHistory.AsNoTracking()
-                on audit.EurRateId equals rate.Id
-            orderby audit.OccurredAt descending, audit.Id descending
-            select (DateOnly?)rate.SourceEffectiveDate).FirstOrDefaultAsync(cancellationToken);
 
     private static OrderSellerPriceDto? Price(decimal? amount, Currency? currency)
         => amount.HasValue && currency.HasValue ? new(amount.Value, currency.Value) : null;

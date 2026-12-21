@@ -275,11 +275,10 @@ public sealed class OperationLoggingTests
             new OrderProductDto(Secret, new(10, Currency.Usd), 1, Secret, Secret, Secret),
             new CreateOrderRequest { SourceUrl = Secret, Product = new() { ProductName = Secret } },
             new CancelOrderRequest { ExpectedUpdatedAt = DateTimeOffset.UtcNow, Reason = Secret },
-            new OrderLimitRatePair(OrderProductTestData.Rate(Currency.Usd, 80), OrderProductTestData.Rate(Currency.Eur, 100)),
             new BackofficeOrderDetailsDto(Secret, OrderStatus.UnderReview, Secret, default, default,
                 new(Secret, null, 1, null, null, null),
                 new(Secret, Secret, Secret, Secret, Secret, Secret, Secret, null, Secret, Secret),
-                new(1000, Currency.Eur, false, null, null), true) { Delivery = new("courier", Secret, Secret) },
+                true) { Delivery = new("courier", Secret, Secret) },
             Secret, new PoisonValue(), null, customer, dto, session, new AuthenticationSession(session, Secret),
             backofficeUser, backofficeDto, backofficeIdentity, new[] { backofficeDto },
             new BackofficeRoleDto(Secret, Secret), new[] { new BackofficeRoleDto(Secret, Secret) },
@@ -577,7 +576,7 @@ public sealed class OperationLoggingTests
     {
         await using var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var service = new OrderService(database, null!, null!, null!, null!, null!, TimeProvider.System,
+        var service = new OrderService(database, null!, null!, null!, null!, TimeProvider.System,
             _factory.CreateLogger<OrderService>());
         using var cancellation = new CancellationTokenSource();
         if (cancelled) cancellation.Cancel();
@@ -628,7 +627,7 @@ public sealed class OperationLoggingTests
     {
         await using var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var orders = new OrderService(database, null!, null!, null!, null!, null!, TimeProvider.System,
+        var orders = new OrderService(database, null!, null!, null!, null!, TimeProvider.System,
             _factory.CreateLogger<OrderService>());
         var information = new PaymentInformationService(database, TimeProvider.System, _factory.CreateLogger<PaymentInformationService>());
         var payment = new OrderPaymentService(orders, information, TimeProvider.System, _factory.CreateLogger<OrderPaymentService>());
@@ -670,7 +669,7 @@ public sealed class OperationLoggingTests
     {
         await using var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var service = new OrderService(database, null!, null!, null!, null!, null!, TimeProvider.System,
+        var service = new OrderService(database, null!, null!, null!, null!, TimeProvider.System,
             _factory.CreateLogger<OrderService>());
         using var cancellation = new CancellationTokenSource();
         if (cancelled) cancellation.Cancel();
@@ -928,7 +927,7 @@ public sealed class OperationLoggingTests
         var order = new Order(customer.Id, 1, "https://example.test/" + Secret, 1, null, Guid.NewGuid(), now);
         database.Add(order);
         await database.SaveChangesAsync();
-        var service = new OrderService(database, null!, null!, null!, null!, null!, TimeProvider.System,
+        var service = new OrderService(database, null!, null!, null!, null!, TimeProvider.System,
             _factory.CreateLogger<OrderService>());
         string[] roles = [BackofficeRoles.Administrator];
         await service.ForecastAsync(new(null, 1), default);

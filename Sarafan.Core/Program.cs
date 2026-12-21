@@ -99,7 +99,6 @@ builder.Services.AddOptions<OrderReviewOptions>().BindConfiguration("OrderReview
 builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<PaymentInformationService>();
 builder.Services.AddScoped<ServiceCatalogueService>();
-builder.Services.AddScoped<OrderLimitService>();
 builder.Services.AddScoped<ProductPreviewService>();
 builder.Services.AddScoped<AnonymousForecastService>();
 builder.Services.AddOptions<ConsentOptions>().Bind(builder.Configuration.GetSection(ConsentOptions.SectionName))

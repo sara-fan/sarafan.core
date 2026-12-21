@@ -57,7 +57,7 @@ public sealed partial class OrderPricingTests
             Assert.That(confirmed.Calculation.Components.Single(item => item.Service == ServiceKind.CustomsPayments).Amount, Is.EqualTo(amount));
         });
         Assert.That((await service.ListAsync(order.CustomerId, default)).Single().Pricing, Is.EqualTo(published.Pricing));
-        var later = new OrderService(db, null!, null!, null!, null!, null!, new OffsetClock(Now.AddHours(24)), Microsoft.Extensions.Logging.Abstractions.NullLogger<OrderService>.Instance);
+        var later = new OrderService(db, null!, null!, null!, null!, new OffsetClock(Now.AddHours(24)), Microsoft.Extensions.Logging.Abstractions.NullLogger<OrderService>.Instance);
         var expired = await later.GetAsync(order.CustomerId, "12345678-1", default);
         Assert.That(expired.Pricing.State, Is.EqualTo(CustomerPricingState.Expired));
         Assert.That(expired.Pricing.CustomsRub, Is.EqualTo(rub));

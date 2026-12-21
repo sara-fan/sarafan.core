@@ -21,7 +21,6 @@ public sealed partial class OrderService(
     ICustomerOrderCodeGenerator codeGenerator,
     ICustomerOrderCodeCollisionDetector collisionDetector,
     IanaTldCatalogService tlds,
-    OrderLimitService limits,
     TimeProvider timeProvider,
     ILogger<OrderService> logger,
     IAutomaticPriceSource? automaticPrices = null,
@@ -179,7 +178,6 @@ public sealed partial class OrderService(
                     }
 
                     OrderProductRules.Validate(product);
-                    var pair = OrderLimitService.Validate(product, await limits.GetPairAsync(cancellationToken));
 
                     assignedNewCode = customer.OrderCode is null;
                     var customerOrderNumber = customer.AllocateOrderNumber(
@@ -201,9 +199,7 @@ public sealed partial class OrderService(
                         Order = order,
                         Kind = OrderProductAuditKind.Created,
                         OccurredAt = order.CreatedAt,
-                        After = JsonSerializer.Serialize(product),
-                        UsdRateId = pair?.Usd.Id,
-                        EurRateId = pair?.Eur.Id
+                        After = JsonSerializer.Serialize(product)
                     };
                     database.Set<OrderProductAuditEvent>().Add(productAudit);
                     var profile = await database.Customers.AsNoTracking()

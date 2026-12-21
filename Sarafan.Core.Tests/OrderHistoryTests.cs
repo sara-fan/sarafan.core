@@ -123,7 +123,7 @@ public sealed partial class OrderPricingTests
         Assert.That((await Assert.ThrowsAsync<ServiceException>(() => service.HistoryDetailAsync("12345678-1", "3-1", [], default)))!.Code, Is.EqualTo("access_denied"));
         Assert.That((await Assert.ThrowsAsync<ServiceException>(() => History(search: new string('x', 201))))!.Code, Is.EqualTo("invalid_order_list_filter"));
         using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=metadata;Username=unused;Password=unused").Options);
-        var disconnected = new OrderService(context, null!, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
+        var disconnected = new OrderService(context, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
         var sql = disconnected.HistoryQuery(1).OrderBy(row => row.At).Take(25).ToQueryString();
         Assert.That(sql, Does.Contain("UNION ALL"));
         Assert.That(sql, Does.Contain("LIMIT"));

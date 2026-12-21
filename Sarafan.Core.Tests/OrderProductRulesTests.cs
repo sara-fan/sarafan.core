@@ -3,10 +3,7 @@
 // This file is a part of the Sarafan application
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
-using Sarafan.Core.Data;
 using Sarafan.Core.Models;
 using Sarafan.Core.RestModels;
 using Sarafan.Core.Services;
@@ -85,65 +82,12 @@ public sealed class OrderProductRulesTests
     }
 
     [Test]
-    public void LimitIsInclusiveAndDoesNotRoundAwayExcessOrIgnoreNominals()
-    {
-        var pair = new OrderLimitRatePair(OrderProductTestData.Rate(Currency.Usd, 8000, 100),
-            OrderProductTestData.Rate(Currency.Eur, 1000, 10));
-        Assert.That(pair.MaximumTotalUsd, Is.EqualTo(1125m));
-        Assert.That(pair.Allows(281.25m, 4), Is.True);
-        Assert.That(pair.Allows(281.26m, 4), Is.False);
-        Assert.That(pair.Allows(1124.99m, 1), Is.True);
-        // 900.000009 EUR would round to 900.00, but must be rejected.
-        var boundary = new OrderLimitRatePair(OrderProductTestData.Rate(Currency.Usd, 100.000001m),
-            OrderProductTestData.Rate(Currency.Eur, 100m));
-        Assert.That(boundary.Allows(900m, 1), Is.False);
-        Assert.That(boundary.MaximumTotalUsd, Is.EqualTo(899.99m));
-        var extreme = new OrderLimitRatePair(OrderProductTestData.Rate(Currency.Usd, 0.000001m, 1000000),
-            OrderProductTestData.Rate(Currency.Eur, 999999999999.999999m));
-        Assert.That(extreme.MaximumTotalUsd, Is.EqualTo(399999999.96m));
-        Assert.That(extreme.Allows(99999999.99m, 4), Is.True);
-        Assert.That(OrderLimitService.Validate(Product, pair), Is.SameAs(pair));
-        Assert.That(Assert.Throws<ServiceException>(() => OrderLimitService.Validate(Product, null))!.Code, Is.EqualTo("order_limit_rates_unavailable"));
-        Assert.That(Assert.Throws<ServiceException>(() => OrderLimitService.Validate(Product with { SellerPrice = new(1125.01m, Currency.Usd) }, pair))!.Code, Is.EqualTo("order_value_limit_exceeded"));
-    }
-
-    [Test]
-    public async Task CommonPairUsesLatestSharedDateBeforeMoscowToday()
-    {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var time = new FixedTime(DateTimeOffset.Parse("2026-09-14T21:00:00Z"));
-        var service = new OrderLimitService(db, time, NullLogger<OrderLimitService>.Instance);
-        Assert.That(await service.GetPairAsync(default), Is.Null);
-        Assert.That(OrderLimitService.Limits(null).ValueLimit.Available, Is.False);
-        db.ExchangeRateHistory.AddRange(
-            OrderProductTestData.Rate(Currency.Usd, 80, date: new(2026, 9, 12)),
-            OrderProductTestData.Rate(Currency.Eur, 100, date: new(2026, 9, 12)),
-            OrderProductTestData.Rate(Currency.Usd, 90, date: new(2026, 9, 15)),
-            OrderProductTestData.Rate(Currency.Eur, 100, date: new(2026, 9, 16)));
-        await db.SaveChangesAsync();
-        var pair = await service.GetPairAsync(default);
-        Assert.That(pair!.Usd.SourceEffectiveDate, Is.EqualTo(new DateOnly(2026, 9, 12)));
-        db.ExchangeRateHistory.Add(OrderProductTestData.Rate(Currency.Eur, 120, date: new(2026, 9, 15)));
-        await db.SaveChangesAsync();
-        pair = await service.GetPairAsync(default);
-        var metadata = OrderLimitService.Limits(pair);
-        Assert.That(metadata.ValueLimit.SourceEffectiveDate, Is.EqualTo(new DateOnly(2026, 9, 15)));
-        Assert.That(metadata.ValueLimit.MaximumTotalUsd, Is.EqualTo(1200m));
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        await Assert.CatchAsync<OperationCanceledException>(() => service.GetPairAsync(cancelled.Token));
-    }
-
-    [Test]
     public void ExactRussianErrorsAreCentralizedAndFieldStructured()
     {
         var factory = new SarafanProblemDetailsFactory();
         var quantity = factory.Create(new DefaultHttpContext(), 400, "order_quantity_limit_exceeded");
         Assert.That(quantity.Detail, Is.EqualTo("Такое количество товара может быть признано коммерческой партией и запрещено к ввозу"));
         Assert.That(quantity.Errors!["quantity"], Is.EqualTo(new[] { quantity.Detail }));
-        var price = factory.Create(new DefaultHttpContext(), 400, "order_value_limit_exceeded");
-        Assert.That(price.Detail, Is.EqualTo("Максимальная стоимость заказа при экспресс-перевозке 900€ с учётом резерва 10% на изменение курса"));
-        Assert.That(price.Errors!["sellerPrice"], Is.EqualTo(new[] { price.Detail }));
         foreach (var code in new[] { "invalid_order_product_name", "invalid_order_store_name", "invalid_order_seller_price", "invalid_order_color", "invalid_order_size" })
             Assert.That(factory.Create(new DefaultHttpContext(), 400, code).Errors, Has.Count.EqualTo(1));
     }
@@ -178,5 +122,4 @@ public sealed class OrderProductRulesTests
 
     private static void Reject(OrderProductDto product, string code)
         => Assert.That(Assert.Throws<ServiceException>(() => OrderProductRules.Validate(product))!.Code, Is.EqualTo(code));
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 }

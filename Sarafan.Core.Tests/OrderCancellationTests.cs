@@ -170,7 +170,7 @@ public sealed partial class OrderPricingTests
         await using var attempted = new AppDbContext(options);
         var customerId = await attempted.Customers.Select(item => item.Id).SingleAsync();
         var cancel = new CancelOrderRequest { ExpectedUpdatedAt = Now, Reason = "Attempted cancellation" };
-        var subject = new OrderService(attempted, null!, null!, null!, null!, null!, new Clock(),
+        var subject = new OrderService(attempted, null!, null!, null!, null!, new Clock(),
             NullLogger<OrderService>.Instance);
 
         if (competingCancellation)
