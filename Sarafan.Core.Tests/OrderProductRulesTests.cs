@@ -3,6 +3,9 @@
 // This file is a part of the Sarafan application
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using System.Reflection;
+using Sarafan.Core.Controllers;
 using System.Text.Json;
 using Sarafan.Core.Models;
 using Sarafan.Core.RestModels;
@@ -79,6 +82,23 @@ public sealed class OrderProductRulesTests
             Size = new string('я', 200),
             Comment = new string('я', 2000)
         }));
+    }
+
+    [Test]
+    public void QuantityMessageOutsideOrderCreationUsesStandardDetail()
+    {
+        var context = new DefaultHttpContext();
+        var action = new ControllerActionDescriptor
+        {
+            ControllerTypeInfo = typeof(OrdersController).GetTypeInfo(),
+            ActionName = nameof(OrdersController.Get)
+        };
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(action), null));
+
+        var factory = new SarafanProblemDetailsFactory();
+        var result = factory.Create(context, 400, "order_quantity_limit_exceeded");
+
+        Assert.That(result.Detail, Is.EqualTo(factory.Create(new DefaultHttpContext(), 400, "order_quantity_limit_exceeded").Detail));
     }
 
     [Test]

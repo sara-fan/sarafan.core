@@ -13,11 +13,13 @@ namespace Sarafan.Core.Data.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261221185134_0_5_2_Remove_Cost_Limit";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "11.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1443,7 +1445,7 @@ namespace Sarafan.Core.Data.Migrations
 
                             t.HasCheckConstraint("ck_order_product_audit_rate_pair", "(usd_rate_id IS NULL) = (eur_rate_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_order_product_audit_source", "(kind = 200 AND actor_id IS NOT NULL AND before IS NOT NULL AND usd_rate_id IS NOT NULL) OR (kind IN (0, 100) AND actor_id IS NULL)");
+                            t.HasCheckConstraint("ck_order_product_audit_source", "(kind = 200 AND actor_id IS NOT NULL AND before IS NOT NULL) OR (kind IN (0, 100) AND actor_id IS NULL)");
                         });
                 });
 

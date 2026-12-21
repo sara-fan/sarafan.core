@@ -3,6 +3,7 @@
 // This file is a part of the Sarafan application
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 using Sarafan.Core.Data;
@@ -52,6 +53,19 @@ public sealed class OrderIdentityContractTests
         Assert.That(
             Enumerable.Range(0, 100).Select(_ => generator.Generate()),
             Is.All.Match("^[0-9]{8}$"));
+    }
+
+    [Test]
+    public void ProductAudit_StaffCorrectionRequiresActorAndBeforeSnapshot()
+    {
+        using var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=metadata;Username=metadata;Password=metadata")
+            .Options);
+        var audit = database.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OrderProductAuditEvent))!;
+        var source = audit.GetCheckConstraints().Single(check => check.Name == "ck_order_product_audit_source");
+
+        Assert.That(source.Sql, Is.EqualTo(
+            "(kind = 200 AND actor_id IS NOT NULL AND before IS NOT NULL) OR (kind IN (0, 100) AND actor_id IS NULL)"));
     }
 
     [Test]
