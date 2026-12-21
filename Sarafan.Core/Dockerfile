@@ -2,7 +2,7 @@
 # All rights reserved.
 # This file is a part of the Sarafan application
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 USER root
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends curl \
@@ -11,7 +11,7 @@ USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /
 COPY ["Sarafan.Core/Sarafan.Core.csproj", "Sarafan.Core/"]
@@ -23,7 +23,7 @@ RUN dotnet publish "Sarafan.Core/Sarafan.Core.csproj" \
     --no-restore \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS test
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS test
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /
 COPY ["Sarafan.Core/Sarafan.Core.csproj", "Sarafan.Core/"]

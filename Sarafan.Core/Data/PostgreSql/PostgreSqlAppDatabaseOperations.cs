@@ -43,7 +43,7 @@ internal sealed class PostgreSqlAppDatabaseOperations : IAppDatabaseOperations
         AppDbContext database,
         int customerId,
         CancellationToken cancellationToken)
-        => database.Database.ExecuteSqlInterpolatedAsync(
+        => database.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock({CustomerLockNamespace}, {customerId})",
             cancellationToken);
 
@@ -70,7 +70,7 @@ internal sealed class PostgreSqlAppDatabaseOperations : IAppDatabaseOperations
     {
         var term = ListDisplaySearch.Normalize(search);
         // strpos is a literal substring comparison; %, _ and backslashes have no wildcard meaning.
-        return database.Set<LogibooksRegisterRow>().FromSqlInterpolated($"""
+        return database.Set<LogibooksRegisterRow>().FromSql($"""
             SELECT r.* FROM logibooks_register_rows r
             JOIN logibooks_registers o ON o.id = r.register_id
             CROSS JOIN LATERAL (SELECT o.request->'parcels'->(r.row_number - 1) AS goods) g
@@ -98,7 +98,7 @@ internal sealed class PostgreSqlAppDatabaseOperations : IAppDatabaseOperations
     }
 
     public Task LockOrdersAsync(AppDbContext database, long[] ids, CancellationToken cancellationToken)
-        => database.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM orders WHERE id = ANY({ids}) ORDER BY id FOR UPDATE", cancellationToken);
+        => database.Database.ExecuteSqlAsync($"SELECT id FROM orders WHERE id = ANY({ids}) ORDER BY id FOR UPDATE", cancellationToken);
 
     public Task LockIanaTldCatalogAsync(
         AppDbContext database,
@@ -112,7 +112,7 @@ internal sealed class PostgreSqlAppDatabaseOperations : IAppDatabaseOperations
         int customerId,
         CancellationToken cancellationToken)
         => database.Customers
-            .FromSqlInterpolated($"SELECT * FROM customers WHERE id = {customerId} FOR UPDATE")
+            .FromSql($"SELECT * FROM customers WHERE id = {customerId} FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken);
 
     public bool IsCustomerOrderCodeCollision(DbUpdateException exception)
@@ -141,7 +141,7 @@ internal sealed class PostgreSqlAppDatabaseOperations : IAppDatabaseOperations
         CbrRate rate,
         DateTimeOffset retrievedAt,
         CancellationToken cancellationToken)
-        => await database.Database.ExecuteSqlInterpolatedAsync($"""
+        => await database.Database.ExecuteSqlAsync($"""
             INSERT INTO exchange_rate_history
                 (provider, source, base_currency, quote_currency, nominal, official_rate, source_effective_date, retrieved_at)
             VALUES ({"CBR"}, {CbrRateClient.Endpoint}, {(int)rate.BaseCurrency}, {(int)Currency.Rub}, {rate.Nominal},
