@@ -223,6 +223,52 @@ public sealed partial class CustomerFlowTests
         return problem;
     }
 
+    [TestCase("000000000177", "Проверьте ИНН.")]
+    [TestCase(" 123456789047", "ИНН физического лица должен содержать 12 цифр.")]
+    public async Task ProfileSave_RejectsInvalidInnBeforeReplacingFieldsOrPhoto(string inn, string message)
+    {
+        var (session, _) = await Register(NextPhone());
+        using var initial = await SaveProfileForm(session.AccessToken, ProfilePng, name: "Мария",
+            fields: new Dictionary<string, string> { ["inn"] = "123456789047" });
+        initial.EnsureSuccessStatusCode();
+        var original = (await initial.Content.ReadFromJsonAsync<CustomerDto>())!;
+
+        using var failed = await SaveProfileForm(session.AccessToken, remove: true, name: "Анна",
+            fields: new Dictionary<string, string> { ["inn"] = inn });
+        var problem = await AssertPhotoProblem(failed, "validation_failed");
+        Assert.That(problem.Errors!["inn"], Is.EqualTo(new[] { message }));
+        using var current = AuthorizedRequest(HttpMethod.Get, "/api/v1/customers/me", session.AccessToken);
+        using var response = await _client.SendAsync(current);
+        Assert.That(await response.Content.ReadFromJsonAsync<CustomerDto>(), Is.EqualTo(original));
+    }
+
+    [Test]
+    public async Task ProfileUpdate_AllowsUnchangedInnButRejectsAnInvalidReplacement()
+    {
+        var (session, _) = await Register(NextPhone());
+        await using var scope = IntegrationTestEnvironment.Factory.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var customer = await database.Customers.SingleAsync(row => row.Id == session.Customer.Id);
+        customer.Inn = "1234567890";
+        await database.SaveChangesAsync();
+
+        using var edit = AuthorizedRequest(HttpMethod.Put, "/api/v1/customers/me", session.AccessToken);
+        edit.Content = JsonContent.Create(new { firstName = "Мария", inn = customer.Inn });
+        using var saved = await _client.SendAsync(edit);
+        saved.EnsureSuccessStatusCode();
+        var updated = (await saved.Content.ReadFromJsonAsync<CustomerDto>())!;
+        Assert.That(updated.Profile.Inn, Is.EqualTo(customer.Inn));
+        Assert.That(updated.Profile.FirstName, Is.EqualTo("Мария"));
+
+        using var replace = AuthorizedRequest(HttpMethod.Put, "/api/v1/customers/me", session.AccessToken);
+        replace.Content = JsonContent.Create(new { firstName = "Анна", inn = "000000000184 " });
+        using var failed = await _client.SendAsync(replace);
+        var problem = await AssertPhotoProblem(failed, "validation_failed");
+        Assert.That(problem.Errors!["inn"], Is.EqualTo(new[] { "ИНН физического лица должен содержать 12 цифр." }));
+        await database.Entry(customer).ReloadAsync();
+        Assert.That(CustomerProfileDto.From(customer), Is.EqualTo(updated.Profile));
+    }
+
     [Test]
     public async Task ProfileSave_BindsAndClearsPassportAndAddressFields()
     {
@@ -235,7 +281,7 @@ public sealed partial class CustomerFlowTests
             ["passportNumber"] = "654321",
             ["passportIssueDate"] = "2010-02-03",
             ["passportIssuedBy"] = "ОВД",
-            ["inn"] = "123456789012",
+            ["inn"] = "000000006500",
             ["postalCode"] = "101000",
             ["city"] = "Москва",
             ["address"] = "Улица, 1"
