@@ -101,7 +101,7 @@ public sealed partial class OrderPricingTests
     public async Task PaidFlagSurvivesRecalculationAndItsCustomerVisibilityGate()
     {
         await CustomsQuote(120, false);
-        var later = new OrderService(db, null!, null!, null!, null!, new OrderLimitService(db, new Clock(), NullLogger<OrderLimitService>.Instance),
+        var later = new OrderService(db, null!, null!, null!, null!,
             new OffsetClock(Now.AddHours(1)), NullLogger<OrderService>.Instance);
         await later.MarkCustomsPaidAsync("12345678-1", new(order.UpdatedAt), actorId, Shift, default);
         Assert.That(order.UpdatedAt, Is.EqualTo(Now.AddHours(1)));
@@ -117,7 +117,7 @@ public sealed partial class OrderPricingTests
         await CustomsQuote(120);
         await using var failing = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(reviewDatabaseName, reviewDatabaseRoot).AddInterceptors(new DutySaveFailure()).Options);
-        var action = new OrderService(failing, null!, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
+        var action = new OrderService(failing, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
         var error = await Assert.ThrowsAsync<ServiceException>(() => action.MarkCustomsPaidAsync("12345678-1", new(order.UpdatedAt), actorId, Shift, default));
         Assert.That(error!.Code, Is.EqualTo("order_update_conflict"));
         Assert.That((await db.Orders.AsNoTracking().SingleAsync()).CustomsPaid, Is.False);

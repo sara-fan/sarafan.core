@@ -18,16 +18,15 @@ namespace Sarafan.Core.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class BackofficeOrdersController(
     OrderService orders,
-    OrderLimitService limits,
     SarafanProblemDetailsFactory problems,
     Microsoft.Extensions.Options.IOptionsMonitor<LogibooksOptions> logibooks) : SarafanControllerBase(problems)
 {
     [HttpGet("ops")]
     [ProducesResponseType<BackofficeOrderOpsDto>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<BackofficeOrderOpsDto>> Operations(CancellationToken cancellationToken)
+    public ActionResult<BackofficeOrderOpsDto> Operations()
         => Ok(OrderOperationsCatalog.CreateBackoffice() with
         {
-            ProductLimits = OrderLimitService.Limits(await limits.GetPairAsync(cancellationToken)),
+            ProductLimits = OrderProductRules.Limits,
             LogibooksEnabled = logibooks.CurrentValue.Enabled,
             LogibooksMaximumOrders = LogibooksMapping.MaximumOrders
         });

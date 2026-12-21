@@ -79,7 +79,7 @@ public sealed partial class OrderPricingTests
     }
 
     private OrderService At(DateTimeOffset at)
-        => new(db, null!, null!, null!, null!, new OrderLimitService(db, new OffsetClock(at), NullLogger<OrderLimitService>.Instance),
+        => new(db, null!, null!, null!, null!,
             new OffsetClock(at), NullLogger<OrderService>.Instance, reviewOptions: Options.Create(new OrderReviewOptions { DeliveryMinimumDays = 10, DeliveryMaximumDays = 15 }));
 
     [TestCase(OrderStatus.UnderReview, false)]
@@ -177,7 +177,7 @@ public sealed partial class OrderPricingTests
         var fault = new ReviewSaveFailure(kind);
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(reviewDatabaseName, reviewDatabaseRoot).AddInterceptors(fault).Options;
         await using var attempted = new AppDbContext(options);
-        var subject = new OrderService(attempted, null!, null!, null!, null!, null!, new OffsetClock(when), NullLogger<OrderService>.Instance);
+        var subject = new OrderService(attempted, null!, null!, null!, null!, new OffsetClock(when), NullLogger<OrderService>.Instance);
         var error = expiry
             ? await Assert.ThrowsAsync<ServiceException>(() => subject.ExpireQuotesAsync(default))
             : await Assert.ThrowsAsync<ServiceException>(() => subject.RejectReviewAsync("12345678-1", new() { ExpectedUpdatedAt = order.UpdatedAt, Reason = "Причина" }, actorId, Shift, default));

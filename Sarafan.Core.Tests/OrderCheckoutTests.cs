@@ -31,7 +31,7 @@ public sealed partial class OrderPricingTests
         await service.ConfirmPricingAsync("12345678-1", new(saved.UpdatedAt), actorId, Shift, default);
         var clock = new OffsetClock(at ?? Now);
         var consents = new ConsentService(db, clock, Options.Create(new ConsentOptions()), Options.Create(new AuthenticationOptions()), NullLogger<ConsentService>.Instance);
-        return new(db, consents, null!, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
+        return new(db, consents, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
     }
     private OrderCheckoutRequest CheckoutRequest() => new()
     {
@@ -146,7 +146,7 @@ public sealed partial class OrderPricingTests
         Assert.That(JsonSerializer.Serialize(detail, WebJson), Does.Not.Contain(changed.Checkout.Profile.Phone));
         Assert.That((await checkout.HistoryAsync("12345678-1", Shift, 1, 25, "timestamp", "desc", null, 16, null, null, null, default)).Items, Has.Length.EqualTo(2));
         Assert.That((await checkout.HistoryAsync("12345678-1", Shift, 1, 25, "timestamp", "desc", "Получатель и доставка", null, null, null, null, default)).Items, Has.Length.EqualTo(2));
-        var expired = new OrderService(db, null!, null!, null!, null!, null!, new OffsetClock(Now.AddDays(2)), NullLogger<OrderService>.Instance);
+        var expired = new OrderService(db, null!, null!, null!, null!, new OffsetClock(Now.AddDays(2)), NullLogger<OrderService>.Instance);
         Assert.That((await Assert.ThrowsAsync<ServiceException>(() => expired.SaveCheckoutAsync(999, "12345678-1", request, default)))!.StatusCode, Is.EqualTo(404));
         await expired.ExpireQuotesAsync(default);
         Assert.That((await Assert.ThrowsAsync<ServiceException>(() => checkout.SaveCheckoutAsync(order.CustomerId, "12345678-1", request, default)))!.Code, Is.EqualTo("order_checkout_unavailable"));
@@ -159,7 +159,7 @@ public sealed partial class OrderPricingTests
             .UseInMemoryDatabase(reviewDatabaseName, reviewDatabaseRoot).AddInterceptors(new CheckoutSaveFailure()).Options);
         var clock = new Clock();
         var consents = new ConsentService(failing, clock, Options.Create(new ConsentOptions()), Options.Create(new AuthenticationOptions()), NullLogger<ConsentService>.Instance);
-        var checkout = new OrderService(failing, consents, null!, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
+        var checkout = new OrderService(failing, consents, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
         var request = CheckoutRequest();
         request.Delivery = "courier";
         request.ExpectedDeliveryAddress = new(null, null, null);

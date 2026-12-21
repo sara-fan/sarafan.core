@@ -34,16 +34,10 @@ public sealed record OrderProductDto(string? ProductName, OrderSellerPriceDto? S
     public string? StoreName { get; init; }
 }
 
-public sealed record OrderLimitCheckDto(decimal MaximumAmount, Currency Currency, bool Available,
-    DateOnly? SourceEffectiveDate, decimal? MaximumTotalUsd)
-{
-    public string ExceededMessage { get; init; } = Services.OrderLimitService.ExceededMessage;
-}
-
 public sealed record OrderProductLimitsDto(int MinimumQuantity, int MaximumQuantity,
     int DefaultQuantity, int StoreNameMaximumLength, int ProductNameMaximumLength, int ColorMaximumLength,
     int SizeMaximumLength, int CommentMaximumLength, Currency SellerPriceCurrency,
-    decimal MaximumUnitPrice, int PriceDecimalPlaces, OrderLimitCheckDto ValueLimit);
+    decimal MaximumUnitPrice, int PriceDecimalPlaces);
 
 public sealed record BackofficeOrderCustomerDto(string? LastName, string? FirstName,
     string? Patronymic, string Phone, string? Email, string? PassportSeries,
@@ -53,7 +47,7 @@ public sealed record BackofficeOrderCustomerDto(string? LastName, string? FirstN
 public sealed record BackofficeOrderDetailsDto(string OrderNumber, OrderStatus Status,
     string SourceUrl, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     OrderProductDto Product, BackofficeOrderCustomerDto Customer,
-    OrderLimitCheckDto LimitCheck, bool CanEditProduct)
+    bool CanEditProduct)
 {
     public bool MainPaymentPaid { get; init; }
     public OrderStatus? NextStage { get; init; }
@@ -67,5 +61,4 @@ public sealed record BackofficeOrderDetailsDto(string OrderNumber, OrderStatus S
     public string? ImageUrl { get; init; }
     public OrderDimensionsDto? Dimensions { get; init; }
     public IReadOnlyDictionary<string, string>? Characteristics { get; init; }
-    public DateOnly? SavedLimitSourceEffectiveDate { get; init; }
 }

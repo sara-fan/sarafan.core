@@ -9,6 +9,8 @@ namespace Sarafan.Core.Services;
 
 internal static class OrderProductRules
 {
+    internal static OrderProductLimitsDto Limits { get; } = new(1, 4, 1, 200, 500, 200, 200, 2000, Currency.Usd, 99999999.99m, 2);
+
     internal static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     internal static OrderProductDto Normalize(OrderProductRequest? product, int quantity, string? comment)

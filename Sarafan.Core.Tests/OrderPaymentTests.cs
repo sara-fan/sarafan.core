@@ -29,7 +29,7 @@ public sealed partial class OrderPricingTests
     private OrderPaymentService PaymentRead(TimeProvider? clock = null)
     {
         var time = clock ?? new Clock();
-        var orders = new OrderService(db, null!, null!, null!, null!, null!, time, NullLogger<OrderService>.Instance);
+        var orders = new OrderService(db, null!, null!, null!, null!, time, NullLogger<OrderService>.Instance);
         return new(orders, PaymentInformation(time), time, NullLogger<OrderPaymentService>.Instance);
     }
     private async Task<PaymentBundleDto> EnabledPaymentBundle()
@@ -105,7 +105,7 @@ public sealed partial class OrderPricingTests
         var deadline = (await PaymentRead().GetAsync(order.CustomerId, "12345678-1", default)).Order.Pricing.ValidUntil!.Value;
         var clock = new PaymentBoundaryClock(deadline.AddTicks(-1));
         var logger = new PaymentReadCompletionLogger(() => clock.Now = deadline.AddTicks(ticksAfterDeadline));
-        var orders = new OrderService(db, null!, null!, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
+        var orders = new OrderService(db, null!, null!, null!, null!, clock, NullLogger<OrderService>.Instance);
         var information = new PaymentInformationService(db, clock, logger);
         var read = new OrderPaymentService(orders, information, clock, NullLogger<OrderPaymentService>.Instance);
 
@@ -166,7 +166,7 @@ public sealed partial class OrderPricingTests
         await PaymentCheckout();
         await using var failing = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(reviewDatabaseName, reviewDatabaseRoot).AddInterceptors(new DutySaveFailure()).Options);
-        var action = new OrderService(failing, null!, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
+        var action = new OrderService(failing, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
         Assert.That((await Assert.ThrowsAsync<ServiceException>(() => action.MarkOrderPaidAsync("12345678-1", new(order.UpdatedAt), actorId, Shift, default)))!.Code, Is.EqualTo("order_update_conflict"));
         Assert.That((await db.Orders.AsNoTracking().SingleAsync()).Status, Is.EqualTo(OrderStatus.QuoteReady));
         Assert.That(await db.Set<OrderHistoryEvent>().CountAsync(row => row.Kind == OrderHistoryKind.OrderPaid), Is.Zero);

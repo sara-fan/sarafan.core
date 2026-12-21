@@ -110,7 +110,7 @@ public sealed partial class OrderPricingTests
         Assert.That(confirmed.Pricing.CustomsRub, Is.EqualTo(120m));
         Assert.That(confirmed.Pricing.DomesticDeliveryRub, Is.Null);
 
-        var later = new OrderService(db, null!, null!, null!, null!, null!, new OffsetClock(Now.AddHours(1)),
+        var later = new OrderService(db, null!, null!, null!, null!, new OffsetClock(Now.AddHours(1)),
             NullLogger<OrderService>.Instance);
         var expired = await later.GetAsync(order.CustomerId, "12345678-1", default);
         Assert.That(expired.Pricing!.State, Is.EqualTo(CustomerPricingState.Expired));
@@ -161,7 +161,7 @@ public sealed partial class OrderPricingTests
             await service.AdvanceFulfilmentAsync("12345678-1", new(order.UpdatedAt, OrderStatus.Received), actorId, Shift, default);
         var snapshots = await db.OrderPricingSnapshots.AsNoTracking().OrderBy(row => row.Id)
             .Select(row => new { row.Id, row.Payload, row.At, row.ValidUntil }).ToArrayAsync();
-        var later = new OrderService(db, null!, null!, null!, null!, null!, new OffsetClock(Now.AddDays(2)),
+        var later = new OrderService(db, null!, null!, null!, null!, new OffsetClock(Now.AddDays(2)),
             NullLogger<OrderService>.Instance);
         var detail = await later.GetAsync(order.CustomerId, "12345678-1", default);
         var list = (await later.ListAsync(order.CustomerId, default)).Single();
@@ -333,7 +333,7 @@ public sealed partial class OrderPricingTests
             Tariff(ServiceKind.InternationalDelivery, PriceMethod.Fixed, Currency.Usd, amount: 1.23m),
             Tariff(ServiceKind.ServiceCommission, PriceMethod.Percent, Currency.Usd, percentage: 10, minimum: 12));
         await db.SaveChangesAsync();
-        service = new(db, null!, null!, null!, null!, new OrderLimitService(db, new Clock(), NullLogger<OrderLimitService>.Instance), new Clock(), NullLogger<OrderService>.Instance);
+        service = new(db, null!, null!, null!, null!, new Clock(), NullLogger<OrderService>.Instance);
     }
 
     [TearDown] public void TearDown() => db.Dispose();

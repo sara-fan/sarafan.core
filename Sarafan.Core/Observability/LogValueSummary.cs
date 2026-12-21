@@ -90,7 +90,6 @@ internal static class LogValueSummary
         UpdateOrderProductRequest => "UpdateOrderProductRequest([redacted])",
         BackofficeOrderDetailsDto => "BackofficeOrderDetailsDto(order/product/customer=[redacted])",
         OrderProductDto => "OrderProductDto([redacted])",
-        OrderLimitRatePair => "OrderLimitRatePair([redacted])",
         BackofficeUserDto => "BackofficeUserDto([redacted])",
         IReadOnlyCollection<BackofficeUserDto> users => $"BackofficeUserDto collection(count={users.Count})",
         BackofficeIdentityDto => "BackofficeIdentityDto([redacted])",

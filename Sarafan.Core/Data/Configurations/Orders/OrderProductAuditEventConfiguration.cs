@@ -35,7 +35,7 @@ internal sealed class OrderProductAuditEventConfiguration : IEntityTypeConfigura
             table.HasCheckConstraint("ck_order_product_audit_kind", "kind IN (0, 100, 200)");
             table.HasCheckConstraint("ck_order_product_audit_rate_pair", "(usd_rate_id IS NULL) = (eur_rate_id IS NULL)");
             table.HasCheckConstraint("ck_order_product_audit_source",
-                "(kind = 200 AND actor_id IS NOT NULL AND before IS NOT NULL AND usd_rate_id IS NOT NULL) OR (kind IN (0, 100) AND actor_id IS NULL)");
+                "(kind = 200 AND actor_id IS NOT NULL AND before IS NOT NULL) OR (kind IN (0, 100) AND actor_id IS NULL)");
         });
         foreach (var property in builder.Metadata.GetProperties())
             property.SetAfterSaveBehavior(PropertySaveBehavior.Throw);

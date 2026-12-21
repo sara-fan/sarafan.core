@@ -133,7 +133,7 @@ public sealed class ListDisplaySearchTests
             Payload = "{\"hidden\":\"secret-evidence\"}"
         });
         await db.SaveChangesAsync();
-        var service = new OrderService(db, null!, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
+        var service = new OrderService(db, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
         var rows = service.HistoryQuery(order.Id);
         foreach (var term in new[] { "Изменение товара", "ЁЛКИН", "Товар, Стоимость", "27.09.2026" })
             Assert.That(await ListDisplaySearch.History(rows, term).CountAsync(), Is.GreaterThanOrEqualTo(105), term);
@@ -161,7 +161,7 @@ public sealed class ListDisplaySearchTests
             Payload = "{}"
         });
         await db.SaveChangesAsync();
-        var service = new OrderService(db, null!, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
+        var service = new OrderService(db, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
         var rows = service.HistoryQuery(order.Id);
         foreach (var term in new[] { "Таможенные платежи", "ТАМОЖЕННЫЕ", "таможенные\u00a0платежи" })
             Assert.That(await ListDisplaySearch.History(rows, term).CountAsync(), Is.EqualTo(count), term);
@@ -172,7 +172,7 @@ public sealed class ListDisplaySearchTests
     {
         using var metadata = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=127.0.0.1;Port=1;Database=metadata;Username=unused").Options);
-        var service = new OrderService(metadata, null!, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
+        var service = new OrderService(metadata, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
         var sql = ListDisplaySearch.History(service.HistoryQuery(order.Id), "Таможенные платежи")
             .OrderBy(row => row.At).ThenBy(row => row.Id).Skip(10).Take(10).ToQueryString();
         Assert.That(sql, Does.Contain("Таможенные платежи, ").And.Contain("& 32").And.Contain("LIMIT").And.Contain("OFFSET"));
@@ -267,7 +267,7 @@ public sealed class ListDisplaySearchTests
             EurRateId = rates[1].Id
         });
         await db.SaveChangesAsync();
-        var service = new OrderService(db, null!, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
+        var service = new OrderService(db, null!, null!, null!, null!, TimeProvider.System, NullLogger<OrderService>.Instance);
         var rows = service.HistoryQuery(order.Id);
         var matches = ListDisplaySearch.History(rows, "ЁЛКИН Иван");
         Assert.That(await matches.CountAsync(), Is.EqualTo(1));

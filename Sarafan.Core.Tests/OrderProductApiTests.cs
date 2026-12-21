@@ -164,13 +164,13 @@ public sealed partial class OrderProductApiTests
         Assert.That(details.CanEditProduct, Is.True);
         Assert.That(details.Customer.Phone, Is.EqualTo("+79993332211"));
         Assert.That(details.Customer.PassportNumber, Is.Null);
-        var request = Update(details, " Исправленный товар ", 281.25m, 4);
+        var request = Update(details, " Исправленный товар ", 42.50m, 4);
         request.Color = " Cherry Blossom "; request.Size = " L "; request.Comment = "  Проверено  ";
         using var changed = await _staff.PutAsJsonAsync($"/api/v1/backoffice/orders/{original.OrderNumber}/product", request);
         changed.EnsureSuccessStatusCode();
         Assert.That(changed.Headers.CacheControl!.NoStore, Is.True);
         var corrected = (await changed.Content.ReadFromJsonAsync<BackofficeOrderDetailsDto>())!;
-        Assert.That(corrected.Product, Is.EqualTo(new OrderProductDto("Исправленный товар", new(281.25m, Currency.Usd), 4, "Cherry Blossom", "L", "Проверено")));
+        Assert.That(corrected.Product, Is.EqualTo(new OrderProductDto("Исправленный товар", new(42.50m, Currency.Usd), 4, "Cherry Blossom", "L", "Проверено")));
         Assert.That(corrected.Status, Is.EqualTo(OrderStatus.UnderReview));
         Assert.That(corrected.UpdatedAt, Is.GreaterThan(details.UpdatedAt));
         Assert.That(corrected.SourceUrl, Is.EqualTo(original.SourceUrl));
@@ -192,21 +192,12 @@ public sealed partial class OrderProductApiTests
             profile.Email = "test@example.com"; profile.PassportSeries = "1234"; profile.PassportNumber = "123456";
             profile.PassportIssueDate = new(2020, 1, 1); profile.PassportIssuedBy = "Тестовый орган";
             profile.Inn = "123456789012"; profile.PostalCode = "123456"; profile.City = "Москва"; profile.Address = "Тестовая улица";
-            db.ExchangeRateHistory.AddRange(OrderProductTestData.Rate(Currency.Usd, 20000, date: new(2026, 9, 2)),
-                OrderProductTestData.Rate(Currency.Eur, 100, date: new(2026, 9, 2)));
             await db.SaveChangesAsync();
         }
         var latest = await Details(original.OrderNumber);
         Assert.That(latest.Customer, Is.EqualTo(new BackofficeOrderCustomerDto("Иванов", "Иван", "Иванович",
             "+79993332211", "test@example.com", "1234", "123456", new(2020, 1, 1), "Тестовый орган",
             "123456789012")));
-        Assert.That(latest.LimitCheck.MaximumTotalUsd, Is.EqualTo(4.5m));
-        Assert.That(latest.SavedLimitSourceEffectiveDate, Is.EqualTo(new DateOnly(2026, 9, 1)));
-        Assert.That(latest.LimitCheck.SourceEffectiveDate, Is.EqualTo(new DateOnly(2026, 9, 2)));
-        using var changedRatesReplay = await Create(key);
-        changedRatesReplay.EnsureSuccessStatusCode();
-        using var newAtChangedRate = await Create(Guid.NewGuid());
-        await Problem(newAtChangedRate, HttpStatusCode.BadRequest, "order_value_limit_exceeded");
         await using (var scope = IntegrationTestEnvironment.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -229,8 +220,6 @@ public sealed partial class OrderProductApiTests
             var stored = await db.Orders.SingleAsync();
             Assert.That(stored.ProductName, Is.EqualTo("Исправленный товар"));
             Assert.That(stored.Quantity, Is.EqualTo(4));
-            Assert.That(createdAudit.UsdRateId, Is.Not.Null);
-            Assert.That(audit.EurRateId, Is.Not.Null);
             // InMemory simulates unavailable catalogues without exercising provider FK behavior.
             db.ChangeTracker.Clear();
             db.ExchangeRateHistory.RemoveRange(db.ExchangeRateHistory);
@@ -243,11 +232,10 @@ public sealed partial class OrderProductApiTests
         Assert.That(replayed.Product, Is.EqualTo(corrected.Product));
         using var conflict = await Create(key, name: "Другой товар");
         await Problem(conflict, HttpStatusCode.Conflict, "order_creation_conflict");
-        Assert.That((await Details(original.OrderNumber)).LimitCheck.Available, Is.False);
     }
 
     [Test]
-    public async Task StaffDetailsExposeMetadataAllowStoreCorrectionAndKeepSharedLimitMessage()
+    public async Task StaffDetailsExposeMetadataAllowStoreCorrection()
     {
         using var created = await Create(Guid.NewGuid(), store: "Магазин");
         var order = (await created.Content.ReadFromJsonAsync<OrderDto>())!;
@@ -262,11 +250,9 @@ public sealed partial class OrderProductApiTests
         }
         var details = await Details(order.OrderNumber);
         Assert.That(details.Product.StoreName, Is.EqualTo("Магазин"));
-        Assert.That(details.SavedLimitSourceEffectiveDate, Is.EqualTo(details.LimitCheck.SourceEffectiveDate));
         Assert.That(details.ImageUrl, Is.EqualTo("https://shop.example/image.png"));
         Assert.That(details.Dimensions, Is.EqualTo(new OrderDimensionsDto(1, 2, 3)));
         Assert.That(details.Characteristics!["Материал"], Is.EqualTo("Сталь"));
-        Assert.That(details.LimitCheck.ExceededMessage, Is.EqualTo(OrderLimitService.ExceededMessage));
         var update = Update(details, "Исправлено", 20, 1);
         update.StoreName = " Новый магазин ";
         using var saved = await Put(order.OrderNumber, update);
@@ -275,7 +261,6 @@ public sealed partial class OrderProductApiTests
         Assert.That(corrected.Dimensions, Is.EqualTo(details.Dimensions));
         Assert.That(corrected.Product.StoreName, Is.EqualTo("Новый магазин"));
         Assert.That(corrected.ImageUrl, Is.EqualTo(details.ImageUrl));
-        Assert.That(corrected.SavedLimitSourceEffectiveDate, Is.EqualTo(details.SavedLimitSourceEffectiveDate));
         await using var verification = IntegrationTestEnvironment.Factory.Services.CreateAsyncScope();
         var verifiedOrder = await verification.ServiceProvider.GetRequiredService<AppDbContext>().Orders.SingleAsync();
         Assert.That(verifiedOrder.StoreName, Is.EqualTo("Новый магазин"));
@@ -311,48 +296,37 @@ public sealed partial class OrderProductApiTests
     }
 
     [Test]
-    public async Task ReserveLimitAppliesToCreationCorrectionAndMetadata()
+    public async Task PricedOrdersCanBeCreatedAndEditedWithoutExchangeRates()
     {
-        using var response = await Create(Guid.NewGuid(), price: 281.25m, quantity: 4);
+        await using (var scope = IntegrationTestEnvironment.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ExchangeRateHistory.RemoveRange(db.ExchangeRateHistory);
+            await db.SaveChangesAsync();
+        }
+
+        var ops = await _customer.GetFromJsonAsync<OrderOpsDto>("/api/v1/orders/ops");
+        var staffOps = await _staff.GetFromJsonAsync<BackofficeOrderOpsDto>("/api/v1/backoffice/orders/ops");
+        Assert.That(ops!.ProductLimits, Is.EqualTo(staffOps!.ProductLimits));
+        Assert.That(ops.ProductLimits!.StoreNameMaximumLength, Is.EqualTo(200));
+        using var response = await Create(Guid.NewGuid(), price: 1200m, quantity: 2);
         response.EnsureSuccessStatusCode();
         var order = (await response.Content.ReadFromJsonAsync<OrderDto>())!;
         var details = await Details(order.OrderNumber);
-        var ops = await _customer.GetFromJsonAsync<OrderOpsDto>("/api/v1/orders/ops");
-        var staffOps = await _staff.GetFromJsonAsync<BackofficeOrderOpsDto>("/api/v1/backoffice/orders/ops");
-        Assert.That(ops!.ProductLimits! with { ValueLimit = staffOps!.ProductLimits!.ValueLimit }, Is.EqualTo(staffOps.ProductLimits));
-        Assert.That(ops.ProductLimits.ValueLimit.ExceededMessage, Is.EqualTo("Общая стоимость товаров в заказе не более 900€"));
-        Assert.That(staffOps.ProductLimits.ValueLimit.ExceededMessage, Is.EqualTo(OrderLimitService.ExceededMessage));
-        Assert.That(details.LimitCheck, Is.EqualTo(staffOps.ProductLimits!.ValueLimit));
-        Assert.That(details.LimitCheck.MaximumAmount, Is.EqualTo(900m));
-        Assert.That(details.LimitCheck.MaximumTotalUsd, Is.EqualTo(1125m));
-        Assert.That(ops.ProductLimits.StoreNameMaximumLength, Is.EqualTo(200));
+        using var saved = await Put(order.OrderNumber, Update(details, "Исправлено", 1500m, 2));
+        saved.EnsureSuccessStatusCode();
+        var changed = await Details(order.OrderNumber);
+        Assert.That(changed.Product.SellerPrice!.Amount, Is.EqualTo(1500m));
+        using var textOnly = await Put(order.OrderNumber, Update(changed, "Новое название", 1500m, 2));
+        textOnly.EnsureSuccessStatusCode();
 
-        using var rejected = await Put(order.OrderNumber, Update(details, "Выше лимита", 281.26m, 4));
-        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        var problem = (await rejected.Content.ReadFromJsonAsync<SarafanProblemDetails>())!;
-        Assert.That(problem.Code, Is.EqualTo("order_value_limit_exceeded"));
-        Assert.That(problem.Errors!["sellerPrice"], Is.EqualTo(new[]
-        {
-            "Максимальная стоимость заказа при экспресс-перевозке 900€ с учётом резерва 10% на изменение курса"
-        }));
-        Assert.That((await Details(order.OrderNumber)).Product, Is.EqualTo(details.Product));
-        using var obsoleteOverride = await _staff.PutAsJsonAsync($"/api/v1/backoffice/orders/{order.OrderNumber}/product", new
-        {
-            expectedUpdatedAt = details.UpdatedAt,
-            productName = "Выше лимита",
-            sellerPrice = new OrderSellerPriceDto(281.26m, Currency.Usd),
-            quantity = 4,
-            acceptValueLimitExceeded = true
-        });
-        await Problem(obsoleteOverride, HttpStatusCode.BadRequest, "order_value_limit_exceeded");
-        var unchanged = await Details(order.OrderNumber);
-        Assert.Multiple(() =>
-        {
-            Assert.That(unchanged.Product, Is.EqualTo(details.Product));
-            Assert.That(unchanged.UpdatedAt, Is.EqualTo(details.UpdatedAt));
-        });
-        using var creationStillRejects = await Create(Guid.NewGuid(), price: 281.26m, quantity: 4);
-        await Problem(creationStillRejects, HttpStatusCode.BadRequest, "order_value_limit_exceeded");
+        var current = (await textOnly.Content.ReadFromJsonAsync<BackofficeOrderDetailsDto>())!;
+        Assert.That(current.Product.ProductName, Is.EqualTo("Новое название"));
+        var customer = await _customer.GetFromJsonAsync<OrderDto>($"/api/v1/orders/{order.OrderNumber}");
+        Assert.That(customer!.Pricing.TotalRub, Is.Null);
+        using var confirmation = await _staff.PostAsJsonAsync($"/api/v1/backoffice/orders/{order.OrderNumber}/pricing/confirm",
+            new ConfirmOrderPricingRequest(current.UpdatedAt));
+        await Problem(confirmation, HttpStatusCode.Conflict, "order_pricing_unavailable");
     }
 
     [Test]
@@ -378,16 +352,12 @@ public sealed partial class OrderProductApiTests
     }
 
     [Test]
-    public async Task QuantityMoneyAndUnavailableRatesRejectBeforeAllocatingIdentity()
+    public async Task QuantityAndMoneyRejectBeforeAllocatingIdentity()
     {
         using var quantity = await Create(Guid.NewGuid(), quantity: 5);
         var quantityProblem = await Problem(quantity, HttpStatusCode.BadRequest, "order_quantity_limit_exceeded");
         Assert.That(quantityProblem.Detail, Is.EqualTo("Не больше 4 одинаковых товаров в одном заказе"));
         Assert.That(quantityProblem.Errors!["quantity"], Is.EqualTo(new[] { quantityProblem.Detail }));
-        using var excess = await Create(Guid.NewGuid(), price: 281.26m, quantity: 4);
-        var valueProblem = await Problem(excess, HttpStatusCode.BadRequest, "order_value_limit_exceeded");
-        Assert.That(valueProblem.Detail, Is.EqualTo("Общая стоимость товаров в заказе не более 900€"));
-        Assert.That(valueProblem.Errors!["sellerPrice"], Is.EqualTo(new[] { valueProblem.Detail }));
         foreach (var (raw, expectedMessage) in new[]
         {
             ("null", "Поле обязательно для заполнения."),
@@ -418,17 +388,7 @@ public sealed partial class OrderProductApiTests
             Assert.That(customer.NextOrderNumber, Is.EqualTo(1));
             Assert.That(customer.OrderCode, Is.Null);
             Assert.That(await db.Orders.CountAsync(), Is.Zero);
-            db.ExchangeRateHistory.RemoveRange(db.ExchangeRateHistory.Where(rate => rate.BaseCurrency == Currency.Eur));
-            await db.SaveChangesAsync();
         }
-        using var unavailable = await Create(Guid.NewGuid());
-        await Problem(unavailable, HttpStatusCode.ServiceUnavailable, "order_limit_rates_unavailable");
-        var ops = await _customer.GetFromJsonAsync<OrderOpsDto>("/api/v1/orders/ops");
-        var staffOps = await _staff.GetFromJsonAsync<BackofficeOrderOpsDto>("/api/v1/backoffice/orders/ops");
-        Assert.That(ops!.ProductLimits! with { ValueLimit = staffOps!.ProductLimits!.ValueLimit }, Is.EqualTo(staffOps.ProductLimits));
-        Assert.That(ops.ProductLimits.ValueLimit.ExceededMessage, Is.EqualTo("Общая стоимость товаров в заказе не более 900€"));
-        Assert.That(ops.ProductLimits!.ValueLimit.Available, Is.False);
-        Assert.That(ops.ProductLimits.ValueLimit.MaximumAmount, Is.EqualTo(900m));
         Assert.That(await _customer.GetFromJsonAsync<CustomerOrderListItemDto[]>("/api/v1/orders"), Is.Empty);
     }
 
